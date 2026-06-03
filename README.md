@@ -44,7 +44,9 @@ vigilance-sentinel/
 
 ### 3. Schedule
 
-**Windows Task Scheduler:**
+See [SETUP-GUIDE.md](SETUP-GUIDE.md) for detailed instructions on creating a dedicated service account, setting file system permissions, and configuring a scheduled task (Windows) or cron job (Linux).
+
+**Quick start (Windows Task Scheduler):**
 
 ```
 Program: C:\tools\vigilance-sentinel\VigilanceSentinel.exe
@@ -60,9 +62,9 @@ Trigger: Every 5 minutes
 
 ### 4. Secure the config directory
 
-The `sites/` directory contains SMTP credentials and should be restricted to the service account running the scheduled task.
+The `sites/` directory contains SMTP credentials and should be restricted to the service account running the scheduled task.  See [SETUP-GUIDE.md](SETUP-GUIDE.md) for a complete walkthrough including dedicated service account creation and per-directory ACLs.
 
-**Windows:**
+**Quick start (Windows):**
 
 ```powershell
 icacls "C:\tools\vigilance-sentinel\sites" /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" /grant:r "Administrators:(OI)(CI)F"
