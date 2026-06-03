@@ -20,6 +20,8 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        PrintBanner();
+
         var baseDirectory = DetermineBaseDirectory(args);
         var lockPath = Path.Combine(baseDirectory, ".vigilance-sentinel.lock");
 
@@ -52,17 +54,21 @@ public static class Program
 
         if (!Directory.Exists(sitesDirectory))
         {
-            Console.Error.WriteLine($"Sites directory not found: {sitesDirectory}");
-            Console.Error.WriteLine("Create a 'sites' directory with one or more JSON config files.");
+            WriteError($"Sites directory not found: {sitesDirectory}");
+            WriteError("Create a 'sites' directory with one or more JSON config files.");
             return 2;
         }
 
         var configFiles = Directory.GetFiles(sitesDirectory, "*.json");
         if (configFiles.Length == 0)
         {
-            Console.Error.WriteLine($"No site configuration files found in: {sitesDirectory}");
+            WriteError($"No site configuration files found in: {sitesDirectory}");
             return 2;
         }
+
+        WriteInfo($"Base directory: {baseDirectory}");
+        WriteInfo($"Sites found:    {configFiles.Length}");
+        Console.WriteLine();
 
         var stateService = new StateService(baseDirectory);
         var alertService = new AlertService(logService);
@@ -83,16 +89,18 @@ public static class Program
 
         var anyFailure = false;
         var anyError = false;
+        var siteIndex = 0;
 
         foreach (var configFile in configFiles)
         {
+            siteIndex++;
             SiteConfig config;
             try
             {
                 var fileInfo = new FileInfo(configFile);
                 if (fileInfo.Length > 1_048_576)
                 {
-                    Console.Error.WriteLine($"Config file too large (>{1}MB): {Path.GetFileName(configFile)}");
+                    WriteError($"Config file too large (>{1}MB): {Path.GetFileName(configFile)}");
                     anyError = true;
                     continue;
                 }
@@ -102,7 +110,7 @@ public static class Program
             }
             catch (Exception ex) when (ex is JsonException or IOException)
             {
-                Console.Error.WriteLine($"Error reading config {Path.GetFileName(configFile)}: {ex.Message}");
+                WriteError($"Error reading config {Path.GetFileName(configFile)}: {ex.Message}");
                 anyError = true;
                 continue;
             }
@@ -115,10 +123,12 @@ public static class Program
             config.SiteName = SanitizeSiteName(config.SiteName);
             if (string.IsNullOrEmpty(config.SiteName))
             {
-                Console.Error.WriteLine($"Invalid siteName in config: {Path.GetFileName(configFile)}");
+                WriteError($"Invalid siteName in config: {Path.GetFileName(configFile)}");
                 anyError = true;
                 continue;
             }
+
+            WriteSiteHeader(config.SiteName, siteIndex, configFiles.Length);
 
             var state = stateService.Load(config.SiteName);
 
@@ -129,6 +139,7 @@ public static class Program
                 foreach (var result in results)
                 {
                     logService.LogCheckResult(result);
+                    WriteCheckResult(result);
 
                     if (!result.Success)
                     {
@@ -146,10 +157,14 @@ public static class Program
             catch (Exception ex)
             {
                 logService.Log(config.SiteName, "ERROR", $"Unhandled error: {ex.Message}");
-                Console.Error.WriteLine($"Error processing site {config.SiteName}: {ex.Message}");
+                WriteError($"Error processing site {config.SiteName}: {ex.Message}");
                 anyError = true;
             }
+
+            Console.WriteLine();
         }
+
+        WriteSummary(anyError, anyFailure);
 
         if (anyError) return 2;
         if (anyFailure) return 1;
@@ -193,5 +208,70 @@ public static class Program
     private static string SanitizeSiteName(string siteName)
     {
         return Regex.Replace(siteName, @"[^a-zA-Z0-9\-_]", "");
+    }
+
+    private static void PrintBanner()
+    {
+        var version = typeof(Program).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            is [System.Reflection.AssemblyInformationalVersionAttribute attr]
+            ? attr.InformationalVersion
+            : "1.0.0";
+
+        Console.WriteLine($"Vigilance Sentinel v{version}");
+        Console.WriteLine($"Started at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (local)");
+        Console.WriteLine(new string('-', 50));
+    }
+
+    private static void WriteSiteHeader(string siteName, int index, int total)
+    {
+        Console.WriteLine($"[{index}/{total}] Site: {siteName}");
+    }
+
+    private static void WriteCheckResult(CheckResult result)
+    {
+        var symbol = result.Success ? "+" : "!";
+        var status = result.Success ? "OK" : "FAIL";
+        var detail = result.Message ?? "";
+
+        if (result.ResponseTimeMs.HasValue)
+        {
+            detail = $"{result.ResponseTimeMs.Value}ms - {detail}";
+        }
+
+        Console.Write($"  [{symbol}] {result.CheckType,-20} {status,-4}");
+        if (!string.IsNullOrEmpty(detail))
+        {
+            Console.Write($"  {detail}");
+        }
+        Console.WriteLine();
+    }
+
+    private static void WriteSummary(bool anyError, bool anyFailure)
+    {
+        Console.WriteLine(new string('-', 50));
+        if (anyError)
+        {
+            Console.WriteLine("Result: ERRORS occurred (exit code 2)");
+        }
+        else if (anyFailure)
+        {
+            Console.WriteLine("Result: Some checks FAILED (exit code 1)");
+        }
+        else
+        {
+            Console.WriteLine("Result: All checks passed (exit code 0)");
+        }
+        Console.WriteLine($"Finished at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (local)");
+    }
+
+    private static void WriteInfo(string message)
+    {
+        Console.WriteLine($"  {message}");
+    }
+
+    private static void WriteError(string message)
+    {
+        Console.Error.WriteLine($"  ERROR: {message}");
     }
 }
