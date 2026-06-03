@@ -20,31 +20,48 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length > 0 && (args[0] is "--help" or "-?" or "-h" or "/?" or "/h"))
+        var argList = new List<string>(args);
+
+        if (argList.Any(a => a is "--help" or "-?" or "-h" or "/?" or "/h"))
         {
             PrintUsage();
             return 0;
         }
 
-        PrintBanner();
+        var verbosity = Verbosity.Normal;
+        if (argList.RemoveAll(a => a is "--verbose" or "-v") > 0)
+        {
+            verbosity = Verbosity.Verbose;
+        }
+        else if (argList.RemoveAll(a => a is "--quiet" or "-q") > 0)
+        {
+            verbosity = Verbosity.Quiet;
+        }
 
-        var baseDirectory = DetermineBaseDirectory(args);
+        var console = new ConsoleWriter(verbosity);
+        console.Banner(GetVersion());
+
+        var baseDirectory = DetermineBaseDirectory(argList);
+        console.Debug($"Base directory resolved to: {baseDirectory}");
+        console.Debug($"Verbosity: {verbosity}");
+
         var lockPath = Path.Combine(baseDirectory, ".vigilance-sentinel.lock");
 
         FileStream? lockFile = null;
         try
         {
             lockFile = AcquireLock(lockPath);
+            console.Debug("Lock acquired");
         }
         catch (IOException)
         {
-            Console.Error.WriteLine("Another instance is already running. Exiting.");
+            console.Error("Another instance is already running. Exiting.");
             return 2;
         }
 
         try
         {
-            return await RunAsync(baseDirectory);
+            return await RunAsync(baseDirectory, console);
         }
         finally
         {
@@ -53,31 +70,31 @@ public static class Program
         }
     }
 
-    private static async Task<int> RunAsync(string baseDirectory)
+    private static async Task<int> RunAsync(string baseDirectory, ConsoleWriter console)
     {
         var logService = new LogService(baseDirectory);
         var sitesDirectory = Path.Combine(baseDirectory, "sites");
 
         if (!Directory.Exists(sitesDirectory))
         {
-            WriteError($"Sites directory not found: {sitesDirectory}");
-            WriteError("Create a 'sites' directory with one or more JSON config files.");
+            console.Error($"Sites directory not found: {sitesDirectory}");
+            console.Error("Create a 'sites' directory with one or more JSON config files.");
             return 2;
         }
 
         var configFiles = Directory.GetFiles(sitesDirectory, "*.json");
         if (configFiles.Length == 0)
         {
-            WriteError($"No site configuration files found in: {sitesDirectory}");
+            console.Error($"No site configuration files found in: {sitesDirectory}");
             return 2;
         }
 
-        WriteInfo($"Base directory: {baseDirectory}");
-        WriteInfo($"Sites found:    {configFiles.Length}");
-        Console.WriteLine();
+        console.Info($"Base directory: {baseDirectory}");
+        console.Info($"Sites found:    {configFiles.Length}");
+        console.BlankLine();
 
         var stateService = new StateService(baseDirectory);
-        var alertService = new AlertService(logService);
+        var alertService = new AlertService(logService, console);
 
         using var handler = new HttpClientHandler
         {
@@ -104,9 +121,11 @@ public static class Program
             try
             {
                 var fileInfo = new FileInfo(configFile);
+                console.Debug($"Reading config: {Path.GetFileName(configFile)} ({fileInfo.Length} bytes)");
+
                 if (fileInfo.Length > 1_048_576)
                 {
-                    WriteError($"Config file too large (>{1}MB): {Path.GetFileName(configFile)}");
+                    console.Error($"Config file too large (>{1}MB): {Path.GetFileName(configFile)}");
                     anyError = true;
                     continue;
                 }
@@ -116,7 +135,7 @@ public static class Program
             }
             catch (Exception ex) when (ex is JsonException or IOException)
             {
-                WriteError($"Error reading config {Path.GetFileName(configFile)}: {ex.Message}");
+                console.Error($"Error reading config {Path.GetFileName(configFile)}: {ex.Message}");
                 anyError = true;
                 continue;
             }
@@ -129,12 +148,13 @@ public static class Program
             config.SiteName = SanitizeSiteName(config.SiteName);
             if (string.IsNullOrEmpty(config.SiteName))
             {
-                WriteError($"Invalid siteName in config: {Path.GetFileName(configFile)}");
+                console.Error($"Invalid siteName in config: {Path.GetFileName(configFile)}");
                 anyError = true;
                 continue;
             }
 
-            WriteSiteHeader(config.SiteName, siteIndex, configFiles.Length);
+            console.SiteHeader(config.SiteName, siteIndex, configFiles.Length);
+            console.Debug($"wp-cron={config.WpCron.Enabled}, internal={!string.IsNullOrEmpty(config.HealthCheck.InternalUrl)}, external={!string.IsNullOrEmpty(config.HealthCheck.ExternalUrl)}, ssl={config.Ssl.Enabled}");
 
             var state = stateService.Load(config.SiteName);
 
@@ -145,7 +165,7 @@ public static class Program
                 foreach (var result in results)
                 {
                     logService.LogCheckResult(result);
-                    WriteCheckResult(result);
+                    console.CheckResult(result);
 
                     if (!result.Success)
                     {
@@ -163,23 +183,23 @@ public static class Program
             catch (Exception ex)
             {
                 logService.Log(config.SiteName, "ERROR", $"Unhandled error: {ex.Message}");
-                WriteError($"Error processing site {config.SiteName}: {ex.Message}");
+                console.Error($"Error processing site {config.SiteName}: {ex.Message}");
                 anyError = true;
             }
 
-            Console.WriteLine();
+            console.BlankLine();
         }
 
-        WriteSummary(anyError, anyFailure);
+        console.Summary(anyError, anyFailure);
 
         if (anyError) return 2;
         if (anyFailure) return 1;
         return 0;
     }
 
-    private static string DetermineBaseDirectory(string[] args)
+    private static string DetermineBaseDirectory(List<string> args)
     {
-        if (args.Length > 0 && Directory.Exists(args[0]))
+        if (args.Count > 0 && Directory.Exists(args[0]))
         {
             return Path.GetFullPath(args[0]);
         }
@@ -216,28 +236,18 @@ public static class Program
         return Regex.Replace(siteName, @"[^a-zA-Z0-9\-_]", "");
     }
 
-    private static void PrintBanner()
+    private static string GetVersion()
     {
-        var version = typeof(Program).Assembly
+        return typeof(Program).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             is [System.Reflection.AssemblyInformationalVersionAttribute attr]
             ? attr.InformationalVersion
             : "1.0.0";
-
-        Console.WriteLine($"Vigilance Sentinel v{version}");
-        Console.WriteLine($"Started at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (local)");
-        Console.WriteLine(new string('-', 50));
     }
 
     private static void PrintUsage()
     {
-        var version = typeof(Program).Assembly
-            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-            is [System.Reflection.AssemblyInformationalVersionAttribute attr]
-            ? attr.InformationalVersion
-            : "1.0.0";
-
-        Console.WriteLine($"Vigilance Sentinel v{version}");
+        Console.WriteLine($"Vigilance Sentinel v{GetVersion()}");
         Console.WriteLine();
         Console.WriteLine("USAGE:");
         Console.WriteLine("  VigilanceSentinel [base-directory] [options]");
@@ -249,6 +259,8 @@ public static class Program
         Console.WriteLine();
         Console.WriteLine("OPTIONS:");
         Console.WriteLine("  --help, -h, -?    Show this help message and exit.");
+        Console.WriteLine("  --verbose, -v     Show additional diagnostic output.");
+        Console.WriteLine("  --quiet, -q       Suppress all output except errors.");
         Console.WriteLine();
         Console.WriteLine("DIRECTORY STRUCTURE:");
         Console.WriteLine("  base-directory/");
@@ -277,60 +289,10 @@ public static class Program
         Console.WriteLine("  VigilanceSentinel");
         Console.WriteLine("  VigilanceSentinel C:\\tools\\vigilance-sentinel");
         Console.WriteLine("  VigilanceSentinel /opt/vigilance-sentinel");
+        Console.WriteLine("  VigilanceSentinel C:\\tools\\sentinel --verbose");
+        Console.WriteLine("  VigilanceSentinel --quiet");
         Console.WriteLine();
         Console.WriteLine("See samples/ for example configuration files.");
         Console.WriteLine("https://code.hannahvernon.com/hannah-vernon/vigilance-sentinel");
-    }
-
-    private static void WriteSiteHeader(string siteName, int index, int total)
-    {
-        Console.WriteLine($"[{index}/{total}] Site: {siteName}");
-    }
-
-    private static void WriteCheckResult(CheckResult result)
-    {
-        var symbol = result.Success ? "+" : "!";
-        var status = result.Success ? "OK" : "FAIL";
-        var detail = result.Message ?? "";
-
-        if (result.ResponseTimeMs.HasValue)
-        {
-            detail = $"{result.ResponseTimeMs.Value}ms - {detail}";
-        }
-
-        Console.Write($"  [{symbol}] {result.CheckType,-20} {status,-4}");
-        if (!string.IsNullOrEmpty(detail))
-        {
-            Console.Write($"  {detail}");
-        }
-        Console.WriteLine();
-    }
-
-    private static void WriteSummary(bool anyError, bool anyFailure)
-    {
-        Console.WriteLine(new string('-', 50));
-        if (anyError)
-        {
-            Console.WriteLine("Result: ERRORS occurred (exit code 2)");
-        }
-        else if (anyFailure)
-        {
-            Console.WriteLine("Result: Some checks FAILED (exit code 1)");
-        }
-        else
-        {
-            Console.WriteLine("Result: All checks passed (exit code 0)");
-        }
-        Console.WriteLine($"Finished at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (local)");
-    }
-
-    private static void WriteInfo(string message)
-    {
-        Console.WriteLine($"  {message}");
-    }
-
-    private static void WriteError(string message)
-    {
-        Console.Error.WriteLine($"  ERROR: {message}");
     }
 }

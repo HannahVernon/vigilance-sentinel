@@ -7,10 +7,12 @@ namespace VigilanceSentinel.Services;
 public sealed class AlertService
 {
     private readonly LogService _log;
+    private readonly ConsoleWriter _console;
 
-    public AlertService(LogService log)
+    public AlertService(LogService log, ConsoleWriter console)
     {
         _log = log;
+        _console = console;
     }
 
     public void EvaluateAndAlert(
@@ -59,6 +61,7 @@ public sealed class AlertService
                 + $"Message: {result.Message}\n"
                 + $"Previous failure: {checkState.LastMessage}";
 
+            _console.AlertStatus(result.CheckType, "Sending recovery email...");
             SendAlert(config, subject, body);
             _log.Log(config.SiteName, "INFO", $"Recovery alert sent for {result.CheckType}");
         }
@@ -81,8 +84,11 @@ public sealed class AlertService
         checkState.LastFailureUtc = now;
         checkState.LastMessage = result.Message;
 
-        if (checkState.ConsecutiveFailures < config.Alerts.ConsecutiveFailuresBeforeAlert)
+        var threshold = config.Alerts.ConsecutiveFailuresBeforeAlert;
+
+        if (checkState.ConsecutiveFailures < threshold)
         {
+            _console.AlertStatus(result.CheckType, $"Failure {checkState.ConsecutiveFailures} of {threshold} before alert");
             return;
         }
 
@@ -90,6 +96,9 @@ public sealed class AlertService
             && checkState.LastAlertUtc.HasValue
             && (now - checkState.LastAlertUtc.Value).TotalMinutes < config.Alerts.CooldownMinutes)
         {
+            var remaining = config.Alerts.CooldownMinutes
+                - (int)(now - checkState.LastAlertUtc.Value).TotalMinutes;
+            _console.AlertStatus(result.CheckType, $"Alert suppressed (cooldown, {remaining} min remaining)");
             return;
         }
 
@@ -102,6 +111,7 @@ public sealed class AlertService
             + $"Consecutive failures: {checkState.ConsecutiveFailures}\n"
             + $"Message: {result.Message}";
 
+        _console.AlertStatus(result.CheckType, "Sending failure alert email...");
         SendAlert(config, subject, body);
         _log.Log(config.SiteName, "ALERT", $"Failure alert sent for {result.CheckType}: {result.Message}");
     }
@@ -112,6 +122,7 @@ public sealed class AlertService
 
         if (string.IsNullOrEmpty(smtp.Host))
         {
+            _console.AlertStatus("smtp", "Not configured; alert skipped");
             _log.Log(config.SiteName, "WARN", "SMTP not configured; alert not sent");
             return;
         }
@@ -131,14 +142,19 @@ public sealed class AlertService
             using var message = new MailMessage(smtp.From, smtp.To, subject, body);
             client.Send(message);
 #pragma warning restore CS0618
+
+            _console.AlertStatus("smtp", $"Email sent to {smtp.To}");
         }
         catch (SmtpException ex)
         {
+            _console.AlertError("smtp", $"FAILED: {ex.Message}");
             _log.Log(config.SiteName, "ERROR", $"Failed to send alert email: {ex.Message}");
         }
         catch (InvalidOperationException ex)
         {
+            _console.AlertError("smtp", $"CONFIG ERROR: {ex.Message}");
             _log.Log(config.SiteName, "ERROR", $"SMTP configuration error: {ex.Message}");
         }
     }
+
 }
