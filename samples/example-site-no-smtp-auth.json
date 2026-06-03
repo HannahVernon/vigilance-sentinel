@@ -1,0 +1,34 @@
+{
+  "siteName": "example-no-auth",
+  "wpCron": {
+    "enabled": true,
+    "url": "http://internal-server/wp-cron.php?doing_wp_cron",
+    "timeoutSeconds": 30
+  },
+  "healthCheck": {
+    "internalUrl": "http://internal-server/",
+    "internalHostHeader": "www.example.com",
+    "externalUrl": "https://www.example.com/",
+    "timeoutSeconds": 30,
+    "responseTimeThresholdMs": 5000
+  },
+  "ssl": {
+    "enabled": true,
+    "url": "https://www.example.com/",
+    "expiryWarningDays": 14
+  },
+  "alerts": {
+    "consecutiveFailuresBeforeAlert": 3,
+    "cooldownMinutes": 60
+  },
+  "smtp": {
+    "host": "mail.internal.example.com",
+    "port": 25,
+    "useTls": false,
+    "from": "monitor@example.com",
+    "to": "admin@example.com"
+  },
+  "logging": {
+    "retentionDays": 30
+  }
+}

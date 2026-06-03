@@ -113,7 +113,9 @@ Code | Meaning
 
 ## SMTP Notes
 
-This application uses `System.Net.Mail.SmtpClient` with STARTTLS on port 587.  Implicit TLS on port 465 is not supported.  Configure your SMTP provider for STARTTLS authentication.
+This application uses `System.Net.Mail.SmtpClient` with STARTTLS on port 587.  Implicit TLS on port 465 is not supported.
+
+For SMTP servers that require authentication, provide `username` and `password` in the config.  For internal relay servers that accept unauthenticated connections, omit `username` and `password` (or leave them as empty strings) and set `useTls` to `false` if the relay does not support STARTTLS.  See `samples/example-site-no-smtp-auth.json` for a no-auth example.
 
 ## Building from Source
 
