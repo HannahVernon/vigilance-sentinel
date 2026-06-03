@@ -20,6 +20,12 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length > 0 && (args[0] is "--help" or "-?" or "-h" or "/?" or "/h"))
+        {
+            PrintUsage();
+            return 0;
+        }
+
         PrintBanner();
 
         var baseDirectory = DetermineBaseDirectory(args);
@@ -221,6 +227,59 @@ public static class Program
         Console.WriteLine($"Vigilance Sentinel v{version}");
         Console.WriteLine($"Started at {DateTime.Now:yyyy-MM-dd HH:mm:ss} (local)");
         Console.WriteLine(new string('-', 50));
+    }
+
+    private static void PrintUsage()
+    {
+        var version = typeof(Program).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            is [System.Reflection.AssemblyInformationalVersionAttribute attr]
+            ? attr.InformationalVersion
+            : "1.0.0";
+
+        Console.WriteLine($"Vigilance Sentinel v{version}");
+        Console.WriteLine();
+        Console.WriteLine("USAGE:");
+        Console.WriteLine("  VigilanceSentinel [base-directory] [options]");
+        Console.WriteLine();
+        Console.WriteLine("ARGUMENTS:");
+        Console.WriteLine("  base-directory    Path to the working directory containing the");
+        Console.WriteLine("                    sites/, state/, and logs/ folders.  Defaults to");
+        Console.WriteLine("                    the directory containing the executable.");
+        Console.WriteLine();
+        Console.WriteLine("OPTIONS:");
+        Console.WriteLine("  --help, -h, -?    Show this help message and exit.");
+        Console.WriteLine();
+        Console.WriteLine("DIRECTORY STRUCTURE:");
+        Console.WriteLine("  base-directory/");
+        Console.WriteLine("    sites/          JSON config files, one per monitored site.");
+        Console.WriteLine("    state/          Per-site state files (created automatically).");
+        Console.WriteLine("    logs/           Per-site daily log files (created automatically).");
+        Console.WriteLine();
+        Console.WriteLine("CHECKS PERFORMED:");
+        Console.WriteLine("  wp-cron           Triggers the WordPress cron endpoint.");
+        Console.WriteLine("  internal_health   HTTP check against the origin server.");
+        Console.WriteLine("  external_health   HTTP check against the public URL.");
+        Console.WriteLine("  ssl_expiry        TLS certificate expiry inspection.");
+        Console.WriteLine();
+        Console.WriteLine("ALERTING:");
+        Console.WriteLine("  Alerts are sent via SMTP after a configurable number of");
+        Console.WriteLine("  consecutive failures (default: 3).  A recovery email is");
+        Console.WriteLine("  sent automatically when the check succeeds again.  Repeat");
+        Console.WriteLine("  alerts are suppressed during a cooldown period (default: 60 min).");
+        Console.WriteLine();
+        Console.WriteLine("EXIT CODES:");
+        Console.WriteLine("  0    All checks passed.");
+        Console.WriteLine("  1    One or more checks failed (site issue).");
+        Console.WriteLine("  2    Application or configuration error.");
+        Console.WriteLine();
+        Console.WriteLine("EXAMPLES:");
+        Console.WriteLine("  VigilanceSentinel");
+        Console.WriteLine("  VigilanceSentinel C:\\tools\\vigilance-sentinel");
+        Console.WriteLine("  VigilanceSentinel /opt/vigilance-sentinel");
+        Console.WriteLine();
+        Console.WriteLine("See samples/ for example configuration files.");
+        Console.WriteLine("https://code.hannahvernon.com/hannah-vernon/vigilance-sentinel");
     }
 
     private static void WriteSiteHeader(string siteName, int index, int total)
