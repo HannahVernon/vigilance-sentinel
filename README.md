@@ -103,6 +103,21 @@ Property | Type | Default | Description
 `smtp.to` | string | | Recipient email address
 `logging.retentionDays` | int | 30 | Days to keep log files
 
+## Alerting Behavior
+
+Alerts are tracked **per check type** (e.g., `external_health`, `ssl_expiry`) independently.  The alert lifecycle works as follows:
+
+1. A check fails.  The consecutive failure counter increments.
+2. When the counter reaches `consecutiveFailuresBeforeAlert` (default: 3), the first alert email is sent.  Set this to `1` to alert on the very first failure.
+3. While the incident is active, repeat alerts are suppressed for `cooldownMinutes` (default: 60).  After the cooldown, if the check is still failing, another alert is sent.
+4. When the check succeeds again, a **recovery** email is sent automatically and the incident is cleared.
+
+If `smtp.host` is empty or omitted, alerts are skipped and a warning is written to the log.
+
+## Console Output
+
+When run manually, the application prints a banner with the version and timestamp, per-site progress with pass/fail indicators for each check, and a summary with the exit code.  This output goes to stdout and does not affect the log files.  When run from a scheduler, the console output is typically discarded.
+
 ## Exit Codes
 
 Code | Meaning
