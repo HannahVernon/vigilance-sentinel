@@ -36,7 +36,7 @@ public sealed class HealthChecker
             }
 
             var stopwatch = Stopwatch.StartNew();
-            using var response = await _httpClient.SendAsync(request, cts.Token);
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             stopwatch.Stop();
 
             result.StatusCode = (int)response.StatusCode;

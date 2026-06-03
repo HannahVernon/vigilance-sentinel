@@ -23,17 +23,20 @@ public sealed class SslChecker
             return result;
         }
 
+        X509Certificate2? certificate = null;
         try
         {
             var uri = new Uri(config.Url);
             var host = uri.Host;
             var port = uri.Port > 0 ? uri.Port : 443;
 
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(config.ExpiryWarningDays > 0 ? 30 : 30));
             using var tcpClient = new TcpClient();
-            await tcpClient.ConnectAsync(host, port);
+            await tcpClient.ConnectAsync(host, port, cts.Token);
 
-            X509Certificate2? certificate = null;
-
+            /* Validation callback intentionally returns true because this check
+               inspects the certificate for expiry, not for chain trust.  The
+               application never sends credentials over this connection. */
             using var sslStream = new SslStream(
                 tcpClient.GetStream(),
                 leaveInnerStreamOpen: false,
@@ -46,7 +49,12 @@ public sealed class SslChecker
                     return true;
                 });
 
-            await sslStream.AuthenticateAsClientAsync(host);
+            var sslOptions = new SslClientAuthenticationOptions
+            {
+                TargetHost = host,
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+            };
+            await sslStream.AuthenticateAsClientAsync(sslOptions, cts.Token);
 
             if (certificate == null)
             {
@@ -73,8 +81,11 @@ public sealed class SslChecker
                 result.Success = true;
                 result.Message = $"SSL certificate valid until {expiryDate:yyyy-MM-dd} ({daysUntilExpiry} days remaining)";
             }
-
-            certificate.Dispose();
+        }
+        catch (OperationCanceledException)
+        {
+            result.Success = false;
+            result.Message = "SSL check timed out";
         }
         catch (SocketException ex)
         {
@@ -90,6 +101,10 @@ public sealed class SslChecker
         {
             result.Success = false;
             result.Message = $"TLS handshake failed: {ex.Message}";
+        }
+        finally
+        {
+            certificate?.Dispose();
         }
 
         return result;

@@ -16,7 +16,8 @@ public sealed class LogService
     {
         var fileName = $"{siteName}-{DateTime.UtcNow:yyyy-MM-dd}.log";
         var filePath = Path.Combine(_logsDirectory, fileName);
-        var line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [{level}] {message}{Environment.NewLine}";
+        var sanitized = SanitizeLogMessage(message);
+        var line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [{level}] {sanitized}{Environment.NewLine}";
         File.AppendAllText(filePath, line);
     }
 
@@ -62,5 +63,12 @@ public sealed class LogService
                 }
             }
         }
+    }
+
+    private static string SanitizeLogMessage(string message)
+    {
+        return message
+            .Replace("\r", " ")
+            .Replace("\n", " ");
     }
 }

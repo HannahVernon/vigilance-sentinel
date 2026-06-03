@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using VigilanceSentinel.Models;
 using VigilanceSentinel.Services;
 
@@ -66,7 +67,11 @@ public static class Program
         var stateService = new StateService(baseDirectory);
         var alertService = new AlertService(logService);
 
-        using var httpClient = new HttpClient
+        using var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false
+        };
+        using var httpClient = new HttpClient(handler)
         {
             Timeout = TimeSpan.FromMinutes(5)
         };
@@ -84,6 +89,14 @@ public static class Program
             SiteConfig config;
             try
             {
+                var fileInfo = new FileInfo(configFile);
+                if (fileInfo.Length > 1_048_576)
+                {
+                    Console.Error.WriteLine($"Config file too large (>{1}MB): {Path.GetFileName(configFile)}");
+                    anyError = true;
+                    continue;
+                }
+
                 var json = await File.ReadAllTextAsync(configFile);
                 config = JsonSerializer.Deserialize<SiteConfig>(json, ConfigOptions)!;
             }
@@ -97,6 +110,14 @@ public static class Program
             if (string.IsNullOrEmpty(config.SiteName))
             {
                 config.SiteName = Path.GetFileNameWithoutExtension(configFile);
+            }
+
+            config.SiteName = SanitizeSiteName(config.SiteName);
+            if (string.IsNullOrEmpty(config.SiteName))
+            {
+                Console.Error.WriteLine($"Invalid siteName in config: {Path.GetFileName(configFile)}");
+                anyError = true;
+                continue;
             }
 
             var state = stateService.Load(config.SiteName);
@@ -167,5 +188,10 @@ public static class Program
         {
             /* lock file cleanup is best-effort */
         }
+    }
+
+    private static string SanitizeSiteName(string siteName)
+    {
+        return Regex.Replace(siteName, @"[^a-zA-Z0-9\-_]", "");
     }
 }

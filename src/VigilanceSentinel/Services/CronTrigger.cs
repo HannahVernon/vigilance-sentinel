@@ -40,7 +40,7 @@ public sealed class CronTrigger
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(config.TimeoutSeconds));
             var stopwatch = Stopwatch.StartNew();
-            using var response = await _httpClient.GetAsync(cronUrl, cts.Token);
+            using var response = await _httpClient.GetAsync(cronUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             stopwatch.Stop();
 
             result.StatusCode = (int)response.StatusCode;
