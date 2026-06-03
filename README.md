@@ -1,0 +1,129 @@
+# Vigilance Sentinel
+
+A cross-platform site monitoring tool for WordPress and other web applications.  Runs as a scheduled task (Windows Task Scheduler or Linux cron) and performs health checks, wp-cron triggering, SSL certificate expiry monitoring, and email alerting.
+
+## Features
+
+- **wp-cron trigger** - hits the WordPress cron endpoint on a schedule so scheduled posts publish on time, even with no site traffic
+- **Internal health check** - monitors the origin server (IIS, Apache, nginx) via HTTP with optional Host header for multi-site setups
+- **External health check** - monitors the public-facing URL through reverse proxies and CDNs
+- **SSL certificate expiry** - checks TLS certificate expiry on external endpoints and alerts before renewal is due
+- **Response time monitoring** - alerts when endpoints exceed a configurable response time threshold
+- **Email alerts** - SMTP notifications with per-incident cooldown and automatic recovery messages
+- **Multi-site** - monitors multiple sites from a single installation using per-site JSON config files
+- **Structured logging** - per-site daily log files with automatic retention-based cleanup
+- **Cross-platform** - runs on Windows and Linux with .NET 8+
+
+## Quick Start
+
+### 1. Install
+
+Download the latest release for your platform from the [Releases](https://code.hannahvernon.com/vigilance-sentinel/releases) page, or build from source:
+
+```sh
+dotnet publish src/VigilanceSentinel/VigilanceSentinel.csproj \
+  --configuration Release \
+  --runtime linux-x64 \
+  --self-contained true \
+  -p:PublishSingleFile=true \
+  -o publish/
+```
+
+### 2. Configure
+
+Create a `sites/` directory next to the executable and add a JSON config file for each site you want to monitor.  See `samples/example-site.json` for the full config format.
+
+```
+vigilance-sentinel/
+  VigilanceSentinel.exe    (or VigilanceSentinel on Linux)
+  sites/
+    my-blog.json
+  state/                   (created automatically)
+  logs/                    (created automatically)
+```
+
+### 3. Schedule
+
+**Windows Task Scheduler:**
+
+```
+Program: C:\tools\vigilance-sentinel\VigilanceSentinel.exe
+Start in: C:\tools\vigilance-sentinel
+Trigger: Every 5 minutes
+```
+
+**Linux cron:**
+
+```
+*/5 * * * * /opt/vigilance-sentinel/VigilanceSentinel
+```
+
+### 4. Secure the config directory
+
+The `sites/` directory contains SMTP credentials and should be restricted to the service account running the scheduled task.
+
+**Windows:**
+
+```powershell
+icacls "C:\tools\vigilance-sentinel\sites" /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" /grant:r "Administrators:(OI)(CI)F"
+```
+
+**Linux:**
+
+```sh
+chmod 700 /opt/vigilance-sentinel/sites
+```
+
+## Configuration Reference
+
+Each JSON file in the `sites/` directory defines one monitored site.  All sections are optional; omit or disable sections you do not need.
+
+Property | Type | Default | Description
+---------|------|---------|------------
+`siteName` | string | filename | Identifier used in logs and alerts
+`wpCron.enabled` | bool | true | Whether to trigger wp-cron
+`wpCron.url` | string | | Internal URL to `wp-cron.php`
+`wpCron.timeoutSeconds` | int | 30 | Request timeout
+`healthCheck.internalUrl` | string | | Origin server URL (HTTP)
+`healthCheck.internalHostHeader` | string | null | Host header for multi-site IIS
+`healthCheck.externalUrl` | string | | Public URL (HTTPS)
+`healthCheck.timeoutSeconds` | int | 30 | Request timeout
+`healthCheck.responseTimeThresholdMs` | int | 5000 | Alert if response exceeds this
+`ssl.enabled` | bool | true | Whether to check SSL expiry
+`ssl.url` | string | | HTTPS URL to check
+`ssl.expiryWarningDays` | int | 14 | Alert this many days before expiry
+`alerts.consecutiveFailuresBeforeAlert` | int | 3 | Failures before first alert
+`alerts.cooldownMinutes` | int | 60 | Minimum minutes between repeated alerts
+`smtp.host` | string | | SMTP server hostname
+`smtp.port` | int | 587 | SMTP port (587 for STARTTLS)
+`smtp.useTls` | bool | true | Enable STARTTLS
+`smtp.username` | string | | SMTP username
+`smtp.password` | string | | SMTP password
+`smtp.from` | string | | Sender email address
+`smtp.to` | string | | Recipient email address
+`logging.retentionDays` | int | 30 | Days to keep log files
+
+## Exit Codes
+
+Code | Meaning
+-----|--------
+0 | All checks passed
+1 | One or more monitored checks failed (site issue)
+2 | Application or configuration error
+
+## SMTP Notes
+
+This application uses `System.Net.Mail.SmtpClient` with STARTTLS on port 587.  Implicit TLS on port 465 is not supported.  Configure your SMTP provider for STARTTLS authentication.
+
+## Building from Source
+
+```sh
+dotnet build
+dotnet test
+```
+
+Requires .NET 8.0 SDK or later.  The application has zero external NuGet dependencies.
+
+## License
+
+[MIT](LICENSE)

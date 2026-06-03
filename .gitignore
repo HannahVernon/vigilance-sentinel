@@ -1,0 +1,19 @@
+## .NET
+bin/
+obj/
+publish/
+
+## IDE
+.vs/
+.vscode/
+*.user
+*.suo
+
+## Build
+*.nupkg
+
+## Vigilance Sentinel runtime
+sites/
+state/
+logs/
+*.lock

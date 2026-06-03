@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Test
+        run: dotnet test --configuration Release --verbosity normal
+
+      - name: Publish (Linux x64)
+        run: >
+          dotnet publish src/VigilanceSentinel/VigilanceSentinel.csproj
+          --configuration Release
+          --runtime linux-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:PublishTrimmed=true
+          -o publish/linux-x64
+
+      - name: Publish (Windows x64)
+        run: >
+          dotnet publish src/VigilanceSentinel/VigilanceSentinel.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:PublishTrimmed=true
+          -o publish/win-x64
+
+      - name: Package artifacts
+        run: |
+          cd publish/linux-x64 && tar czf ../../vigilance-sentinel-linux-x64.tar.gz VigilanceSentinel && cd ../..
+          cd publish/win-x64 && zip -r ../../vigilance-sentinel-win-x64.zip VigilanceSentinel.exe && cd ../..
+
+      - name: Create Release
+        uses: actions/forgejo-release@v2
+        with:
+          direction: upload
+          tag: ${{ github.ref_name }}
+          title: ${{ github.ref_name }}
+          release-files: |
+            vigilance-sentinel-linux-x64.tar.gz
+            vigilance-sentinel-win-x64.zip
