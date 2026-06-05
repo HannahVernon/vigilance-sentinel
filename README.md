@@ -1,5 +1,7 @@
 # Vigilance Sentinel
 
+[![Build and Test](https://code.hannahvernon.com/hannah-vernon/vigilance-sentinel/actions/workflows/build.yml/badge.svg)](https://code.hannahvernon.com/hannah-vernon/vigilance-sentinel/actions?workflow=build.yml)
+
 A cross-platform site monitoring tool for WordPress and other web applications.  Runs as a scheduled task (Windows Task Scheduler or Linux cron) and performs health checks, wp-cron triggering, SSL certificate expiry monitoring, and email alerting.
 
 ## Features

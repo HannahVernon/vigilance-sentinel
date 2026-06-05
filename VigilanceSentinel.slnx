@@ -1,8 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/VigilanceSentinel/VigilanceSentinel.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/VigilanceSentinel.Tests/VigilanceSentinel.Tests.csproj" />
-  </Folder>
-</Solution>
