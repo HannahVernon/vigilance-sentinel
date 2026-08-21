@@ -21,7 +21,15 @@ A cross-platform site monitoring tool for WordPress and other web applications. 
 
 ### 1. Install
 
-Download the latest release for your platform from the [Releases](https://code.hannahvernon.com/vigilance-sentinel/releases) page, or build from source:
+Download the latest release for your platform from the [Releases](https://code.hannahvernon.com/vigilance-sentinel/releases) page, or build from source with the publish script:
+
+```powershell
+.\publish.ps1
+```
+
+That runs the tests, then publishes a self-contained single-file binary for the current operating system into `publish/<runtime>/`.  Use `-Runtime linux-x64` or `-Runtime all` to target other platforms, and `-SkipTests` to skip the test run.
+
+The equivalent `dotnet` invocation, if you prefer to run it directly:
 
 ```sh
 dotnet publish src/VigilanceSentinel/VigilanceSentinel.csproj \
@@ -31,6 +39,8 @@ dotnet publish src/VigilanceSentinel/VigilanceSentinel.csproj \
   -p:PublishSingleFile=true \
   -o publish/
 ```
+
+**Do not add `-p:PublishTrimmed=true`.**  Trimming disables reflection-based serialization, and both the site config and state files are bound with `System.Text.Json` reflection.  A trimmed build compiles with IL2026 warnings and then throws `Reflection-based serialization has been disabled for this application` on startup.  Enabling it would require a `JsonSerializerContext` source generator for `SiteConfig` and `SiteState`.
 
 ### 2. Configure
 
