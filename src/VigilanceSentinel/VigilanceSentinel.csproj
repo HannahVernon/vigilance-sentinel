@@ -5,7 +5,14 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The test project exercises the response parsing, time zone resolution,
+         and cutoff logic directly, including a CheckAsync overload that takes
+         the current time so day boundaries can be tested without the clock. -->
+    <InternalsVisibleTo Include="VigilanceSentinel.Tests" />
+  </ItemGroup>
 
 </Project>
