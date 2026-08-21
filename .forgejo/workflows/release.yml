@@ -30,7 +30,6 @@ jobs:
           --runtime linux-x64
           --self-contained true
           -p:PublishSingleFile=true
-          -p:PublishTrimmed=true
           -o publish/linux-x64
 
       - name: Publish (Windows x64)
@@ -40,7 +39,6 @@ jobs:
           --runtime win-x64
           --self-contained true
           -p:PublishSingleFile=true
-          -p:PublishTrimmed=true
           -o publish/win-x64
 
       - name: Package artifacts
