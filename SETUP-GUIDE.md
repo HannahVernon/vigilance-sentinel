@@ -111,7 +111,7 @@ Register-ScheduledTask `
     -Trigger $trigger `
     -Principal $principal `
     -Settings $settings `
-    -Description "Site monitoring: health checks, SSL expiry, wp-cron trigger"
+    -Description "Site monitoring: health checks, SSL expiry, wp-cron trigger, daily post verification"
 ```
 
 You will be prompted for the `svc-sentinel` password.  This also automatically grants the account the "Log on as a batch job" right.

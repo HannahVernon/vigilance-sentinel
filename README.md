@@ -2,11 +2,12 @@
 
 [![Build and Test](https://code.hannahvernon.com/hannah-vernon/vigilance-sentinel/actions/workflows/build.yml/badge.svg)](https://code.hannahvernon.com/hannah-vernon/vigilance-sentinel/actions?workflow=build.yml)
 
-A cross-platform site monitoring tool for WordPress and other web applications.  Runs as a scheduled task (Windows Task Scheduler or Linux cron) and performs health checks, wp-cron triggering, SSL certificate expiry monitoring, and email alerting.
+A cross-platform site monitoring tool for WordPress and other web applications.  Runs as a scheduled task (Windows Task Scheduler or Linux cron) and performs health checks, wp-cron triggering, SSL certificate expiry monitoring, daily publishing verification, and email alerting.
 
 ## Features
 
 - **wp-cron trigger** - hits the WordPress cron endpoint on a schedule so scheduled posts publish on time, even with no site traffic
+- **Daily post verification** - confirms a post actually published today, because triggering wp-cron proves the endpoint responds and nothing more
 - **Internal health check** - monitors the origin server (IIS, Apache, nginx) via HTTP with optional Host header for multi-site setups
 - **External health check** - monitors the public-facing URL through reverse proxies and CDNs
 - **SSL certificate expiry** - checks TLS certificate expiry on external endpoints and alerts before renewal is due
@@ -96,6 +97,11 @@ Property | Type | Default | Description
 `ssl.enabled` | bool | true | Whether to check SSL expiry
 `ssl.url` | string | | HTTPS URL to check
 `ssl.expiryWarningDays` | int | 14 | Alert this many days before expiry
+`contentFreshness.enabled` | bool | true | Whether to verify today's post published
+`contentFreshness.url` | string | | REST endpoint returning the newest published post
+`contentFreshness.timeZone` | string | UTC | Time zone deciding "today" and reading the cutoff
+`contentFreshness.expectPostByLocalTime` | string | 11:00 | Local time by which the day's post is due
+`contentFreshness.timeoutSeconds` | int | 30 | Request timeout
 `alerts.consecutiveFailuresBeforeAlert` | int | 3 | Failures before first alert
 `alerts.cooldownMinutes` | int | 60 | Minimum minutes between repeated alerts
 `smtp.host` | string | | SMTP server hostname
@@ -109,7 +115,7 @@ Property | Type | Default | Description
 
 ## Alerting Behavior
 
-Alerts are tracked **per check type** (e.g., `external_health`, `ssl_expiry`) independently.  The alert lifecycle works as follows:
+Alerts are tracked **per check type** (e.g., `external_health`, `ssl_expiry`, `daily_post`) independently.  The alert lifecycle works as follows:
 
 1. A check fails.  The consecutive failure counter increments.
 2. When the counter reaches `consecutiveFailuresBeforeAlert` (default: 3), the first alert email is sent.  Set this to `1` to alert on the very first failure.
@@ -117,6 +123,32 @@ Alerts are tracked **per check type** (e.g., `external_health`, `ssl_expiry`) in
 4. When the check succeeds again, a **recovery** email is sent automatically and the incident is cleared.
 
 If `smtp.host` is empty or omitted, alerts are skipped and a warning is written to the log.
+
+## Verifying the Daily Post
+
+The `wp_cron` check reports success whenever `wp-cron.php` returns HTTP 200.  That proves the endpoint responds; it does not prove anything was published.  A scheduled post whose cron event has been lost from WordPress's cron array stays in `future` status indefinitely while the endpoint keeps answering normally, so a site on a daily cadence can miss a day with every other check green.
+
+The `daily_post` check closes that gap by asking the site what it last published:
+
+```json
+"contentFreshness": {
+  "enabled": true,
+  "url": "https://www.example.com/wp-json/wp/v2/posts?per_page=1&orderby=date&order=desc&_fields=id,date_gmt,title,link",
+  "timeZone": "America/Chicago",
+  "expectPostByLocalTime": "11:00",
+  "timeoutSeconds": 30
+}
+```
+
+Before `expectPostByLocalTime` the check always passes, because the day's post is not due yet.  From that time onwards it fails until something has been published on the current date in `timeZone`.  Both the cutoff and the day boundary use that zone, because publishing schedules are set in site-local time.
+
+Notes:
+
+- `date_gmt` must be among the `_fields` requested.  The check refuses to guess from `date`, which WordPress emits in site-local time with no timezone designator.
+- No credentials are needed.  The REST API exposes published posts anonymously and refuses anonymous requests for scheduled ones, so this reads only what a visitor could read.
+- The check reports the outcome, not the cause.  It also fires for an empty publishing queue, a post left as a draft, and a post that was deleted.  It cannot tell those apart.
+- It assumes a post every day.  A site that publishes on weekdays only would alert every weekend; leave the check disabled on those sites.
+- `timeZone` accepts IANA identifiers such as `America/Chicago` on Windows as well as Linux.  An empty value means UTC.
 
 ## Console Output
 

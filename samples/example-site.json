@@ -17,6 +17,13 @@
     "url": "https://www.example.com/",
     "expiryWarningDays": 14
   },
+  "contentFreshness": {
+    "enabled": true,
+    "url": "https://www.example.com/wp-json/wp/v2/posts?per_page=1&orderby=date&order=desc&_fields=id,date_gmt,title,link",
+    "timeZone": "America/Chicago",
+    "expectPostByLocalTime": "11:00",
+    "timeoutSeconds": 30
+  },
   "alerts": {
     "consecutiveFailuresBeforeAlert": 3,
     "cooldownMinutes": 60
