@@ -7,17 +7,20 @@ public sealed class SiteChecker
     private readonly HealthChecker _healthChecker;
     private readonly CronTrigger _cronTrigger;
     private readonly SslChecker _sslChecker;
+    private readonly ContentFreshnessChecker _contentFreshnessChecker;
     private readonly LogService _log;
 
     public SiteChecker(
         HealthChecker healthChecker,
         CronTrigger cronTrigger,
         SslChecker sslChecker,
+        ContentFreshnessChecker contentFreshnessChecker,
         LogService log)
     {
         _healthChecker = healthChecker;
         _cronTrigger = cronTrigger;
         _sslChecker = sslChecker;
+        _contentFreshnessChecker = contentFreshnessChecker;
         _log = log;
     }
 
@@ -78,6 +81,15 @@ public sealed class SiteChecker
         {
             var sslResult = await _sslChecker.CheckAsync(config.SiteName, config.Ssl);
             results.Add(sslResult);
+        }
+
+        /* Today's post actually published.  Runs after the wp-cron trigger
+           above so a post that this run's trigger publishes is seen as
+           published rather than missing. */
+        if (config.ContentFreshness.Enabled && !string.IsNullOrEmpty(config.ContentFreshness.Url))
+        {
+            var freshnessResult = await _contentFreshnessChecker.CheckAsync(config.SiteName, config.ContentFreshness);
+            results.Add(freshnessResult);
         }
 
         return results;

@@ -108,7 +108,8 @@ public static class Program
         var healthChecker = new HealthChecker(httpClient);
         var cronTrigger = new CronTrigger(httpClient);
         var sslChecker = new SslChecker();
-        var siteChecker = new SiteChecker(healthChecker, cronTrigger, sslChecker, logService);
+        var contentFreshnessChecker = new ContentFreshnessChecker(httpClient);
+        var siteChecker = new SiteChecker(healthChecker, cronTrigger, sslChecker, contentFreshnessChecker, logService);
 
         var anyFailure = false;
         var anyError = false;
@@ -154,7 +155,7 @@ public static class Program
             }
 
             console.SiteHeader(config.SiteName, siteIndex, configFiles.Length);
-            console.Debug($"wp-cron={config.WpCron.Enabled}, internal={!string.IsNullOrEmpty(config.HealthCheck.InternalUrl)}, external={!string.IsNullOrEmpty(config.HealthCheck.ExternalUrl)}, ssl={config.Ssl.Enabled}");
+            console.Debug($"wp-cron={config.WpCron.Enabled}, internal={!string.IsNullOrEmpty(config.HealthCheck.InternalUrl)}, external={!string.IsNullOrEmpty(config.HealthCheck.ExternalUrl)}, ssl={config.Ssl.Enabled}, daily-post={config.ContentFreshness.Enabled}");
 
             var state = stateService.Load(config.SiteName);
 
@@ -273,6 +274,7 @@ public static class Program
         Console.WriteLine("  internal_health   HTTP check against the origin server.");
         Console.WriteLine("  external_health   HTTP check against the public URL.");
         Console.WriteLine("  ssl_expiry        TLS certificate expiry inspection.");
+        Console.WriteLine("  daily_post        Confirms today's post was published by a cutoff time.");
         Console.WriteLine();
         Console.WriteLine("ALERTING:");
         Console.WriteLine("  Alerts are sent via SMTP after a configurable number of");
