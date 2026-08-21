@@ -20,6 +20,12 @@ vigilance-sentinel/
     example-site.json
 ```
 
+## Building
+
+`publish.ps1` in the repository root wraps the `dotnet publish` invocation and writes self-contained single-file binaries to `publish/<runtime>/`.  It runs the test suite first so a failing build produces no artifact.
+
+**Trimming is not used.**  `PublishTrimmed` disables reflection-based serialization, and both `SiteConfig` and `SiteState` are bound with `System.Text.Json` reflection.  A trimmed build compiles with IL2026 warnings and throws `Reflection-based serialization has been disabled for this application` before reading the first config file.  Enabling it would require a `JsonSerializerContext` source generator for those models.
+
 ## Source Layout
 
 ```
